@@ -93,11 +93,16 @@ func TestDetect_TrafficStars(t *testing.T) {
 	}
 }
 
+// The default pop rule excludes interstitial impressions and needs no
+// request object (rules/default.go, changed in 9a41f15).
 func TestDetect_DefaultPop(t *testing.T) {
 	r := Rules["default"]
-	got := r.Detect(rtbrules.RequestSignal{Instl: true, Ext: map[string]any{"type": "pop"}})
-	if got == nil || !slices.Equal(got.FormatCodes, []string{"direct"}) {
+	got := r.Detect(rtbrules.RequestSignal{Ext: map[string]any{"type": "pop"}})
+	if got == nil || !slices.Equal(got.FormatCodes, []string{"direct"}) || !got.NoRequestObject || got.Interstitial {
 		t.Fatalf("default pop: %+v", got)
+	}
+	if got := r.Detect(rtbrules.RequestSignal{Instl: true, Ext: map[string]any{"type": "pop"}}); got != nil {
+		t.Fatalf("interstitial pop is excluded by the default rule, got %+v", got)
 	}
 	if got := r.Detect(rtbrules.RequestSignal{HasBanner: true, Ext: map[string]any{"foo": 1}}); got != nil {
 		t.Fatalf("banner without matching ext should be nil, got %+v", got)

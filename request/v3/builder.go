@@ -2,6 +2,7 @@ package v3
 
 import (
 	"encoding/json"
+	"strings"
 
 	openrtbnreq "github.com/bsm/openrtb/native/request"
 	"github.com/bsm/openrtb/v3"
@@ -418,6 +419,7 @@ func uopenrtbOpenrtbV3DeviceFrom(d *udetect.Device, geo *udetect.Geo) *openrtb.D
 		MCCMNC:       "",
 		ConnType:     openrtb.ConnType(d.ConnType),
 		IFA:          d.IFA,
+		Sua:          uopenrtbOpenrtbV3SUAFrom(d),
 		IDSHA1:       "",
 		IDMD5:        "",
 		PIDSHA1:      "",
@@ -425,6 +427,56 @@ func uopenrtbOpenrtbV3DeviceFrom(d *udetect.Device, geo *udetect.Geo) *openrtb.D
 		MacSHA1:      "",
 		MacMD5:       "",
 	}
+}
+
+// uaSourceParsed is AdCOM 1.0 "User-Agent Source" 3: parsed from the UA.
+// The detected device mixes the UA with Client Hints when the request had
+// them, so the conservative value is used.
+const uaSourceParsed = 3
+
+// uopenrtbOpenrtbV3SUAFrom builds the OpenRTB 2.6 structured user agent from
+// the detected device: the browser and OS families with their versions, the
+// model and the mobile flag. It returns nil when neither the browser nor the
+// OS is known.
+func uopenrtbOpenrtbV3SUAFrom(d *udetect.Device) *openrtb.UserAgent {
+	if d == nil {
+		return nil
+	}
+	var sua openrtb.UserAgent
+	if b := d.Browser; b != nil && b.Name != "" {
+		sua.Browsers = []openrtb.BrandVersion{{Brand: b.Name, Version: versionParts(b.Version)}}
+	}
+	if os := d.OS; os != nil && os.Name != "" {
+		sua.Platform = openrtb.BrandVersion{Brand: os.Name, Version: versionParts(os.Version)}
+	}
+	if len(sua.Browsers) == 0 && sua.Platform.Brand == "" {
+		return nil
+	}
+	switch d.DeviceType {
+	case udetect.DeviceTypePhone, udetect.DeviceTypeMobile:
+		// sua.mobile follows Sec-CH-UA-Mobile: phones prefer the mobile
+		// version, tablets (as Chrome on a tablet) do not
+		sua.Mobile = 1
+	}
+	sua.Model = d.Model
+	sua.Source = uaSourceParsed
+	return &sua
+}
+
+// versionParts splits "131.0.6778.86" into its components. Empty and
+// non-version values give nil.
+func versionParts(v string) []string {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return nil
+	}
+	parts := strings.Split(v, ".")
+	for _, p := range parts {
+		if p == "" {
+			return nil
+		}
+	}
+	return parts
 }
 
 func openrtbV3NativeFieldAsset(field *types.FormatField) (openrtbnreq.Asset, bool) {
